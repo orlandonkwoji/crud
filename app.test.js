@@ -1,34 +1,47 @@
 const request = require("supertest");
 const app = require("./app");
 
-describe("CRUD API Endpoints", () => {
-  // Test READ
-  it("GET /items should return all items", async () => {
-    const res = await request(app).get("/items");
-    expect(res.statusCode).toEqual(200);
-    expect(res.body).toHaveLength(2);
-  });
+// Before tests fire up, clear database state completely
+beforeEach(async () => {
+  await app.locals.syncDb();
+});
 
-  // Test CREATE
-  it("POST /items should create a new item", async () => {
-    const res = await request(app).post("/items").send({ name: "New Item" });
-    expect(res.statusCode).toEqual(201);
-    expect(res.body).toHaveProperty("id");
-    expect(res.body.name).toBe("New Item");
-  });
-
-  // Test UPDATE
-  it("PUT /items/:id should update an existing item", async () => {
+describe("Database CRUD Endpoints", () => {
+  it("POST /items should insert into DB", async () => {
     const res = await request(app)
-      .put("/items/1")
-      .send({ name: "Updated Item 1" });
-    expect(res.statusCode).toEqual(200);
-    expect(res.body.name).toBe("Updated Item 1");
+      .post("/items")
+      .send({ name: "SQL Database Item" });
+    expect(res.statusCode).toBe(201);
+    expect(res.body).toHaveProperty("id");
+    expect(res.body.name).toBe("SQL Database Item");
   });
 
-  // Test DELETE
-  it("DELETE /items/:id should delete an item", async () => {
-    const res = await request(app).delete("/items/1");
-    expect(res.statusCode).toEqual(204);
+  it("GET /items should return records", async () => {
+    // Create an initial entry manually first
+    await request(app).post("/items").send({ name: "Pre-existing" });
+
+    const res = await request(app).get("/items");
+    expect(res.statusCode).toBe(200);
+    expect(res.body.length).toBe(1);
+  });
+
+  it("PUT /items/:id should modify DB record", async () => {
+    const created = await request(app)
+      .post("/items")
+      .send({ name: "Original Name" });
+    const res = await request(app)
+      .put(`/items/${created.body.id}`)
+      .send({ name: "Altered Name" });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.name).toBe("Altered Name");
+  });
+
+  it("DELETE /items/:id should drop DB row", async () => {
+    const created = await request(app)
+      .post("/items")
+      .send({ name: "To Delete" });
+    const res = await request(app).delete(`/items/${created.body.id}`);
+    expect(res.statusCode).toBe(204);
   });
 });

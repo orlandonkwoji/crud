@@ -1,40 +1,54 @@
+require("dotenv").config(); // Loads env variables
 const express = require("express");
-const app = express();
-const port = 3000;
+const { Sequelize, DataTypes } = require("sequelize");
 
+const app = express();
 app.use(express.json());
 
-// In-memory data store
-let items = [
-  { id: 1, name: "Item 1" },
-  { id: 2, name: "Item 2" },
-];
+// Initialize Database connection dynamically using env strings
+const dbUrl = process.env.DATABASE_URL || "sqlite::memory:";
+const sequelize = new Sequelize(dbUrl, { logging: false });
 
-// Create
-app.post("/items", (req, res) => {
-  const newItem = { id: items.length + 1, ...req.body };
-  items.push(newItem);
-  res.status(201).json(newItem);
+// Define Database Model schema
+const Item = sequelize.define("Item", {
+  name: { type: DataTypes.STRING, allowNull: false },
 });
 
-// Read(All)
-app.get("/items", (req, res) => {
+// Synchronize database schema helper
+app.locals.syncDb = async () => {
+  await sequelize.sync({ force: true });
+};
+
+// CREATE
+app.post("/items", async (req, res) => {
+  try {
+    const newItem = await Item.create({ name: req.body.name });
+    res.status(201).json(newItem);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// READ (All)
+app.get("/items", async (req, res) => {
+  const items = await Item.findAll();
   res.status(200).json(items);
 });
 
-// Update
-app.put("/items/:id", (req, res) => {
-  const item = items.find((item) => item.id === parseInt(req.params.id));
+// UPDATE
+app.put("/items/:id", async (req, res) => {
+  const item = await Item.findByPk(req.params.id);
   if (!item) return res.status(404).json({ message: "Not found" });
-  item.name = req.body.name || item.name;
+  item.name = req.body.name;
+  await item.save();
   res.status(200).json(item);
 });
 
-// Delete
-app.delete("/items/:id", (req, res) => {
-  const index = items.findIndex((item) => item.id === parseInt(req.params.id));
-  if (index === -1) return res.status(404).json({ message: "Not found" });
-  items.splice(index, 1);
+// DELETE
+app.delete("/items/:id", async (req, res) => {
+  const item = await Item.findByPk(req.params.id);
+  if (!item) return res.status(404).json({ message: "Not found" });
+  await item.destroy();
   res.status(204).send();
 });
 
